@@ -166,6 +166,27 @@ def straight_floor(chord_px, n_angles=46):
             "chord_px": L, "n_angles": len(vals)}
 
 
+def tint_over(grey, mask, colour, edge=True):
+    """A mask drawn over a micrograph the way the whole pack draws one.
+
+    The grey modulates the BRIGHTNESS of the colour and is not mixed into its hue,
+    so the region is exactly the colour the key names where the grey under it is
+    mid-scale, and the structure inside it still reads. See journal_style's
+    OVERLAY_GAIN for why the alternatives -- opaque, and alpha-blended -- were
+    each wrong in their own direction.
+    """
+    out = np.zeros(mask.shape + (4,), float)
+    if not mask.any():
+        return out
+    k = np.clip(1.0 + J.OVERLAY_GAIN * (np.asarray(grey)[mask] - 0.5), 0.0, 2.0)
+    out[mask, :3] = np.clip(np.array(J.rgb(colour))[None, :] * k[:, None], 0, 1)
+    out[mask, 3] = 1.0
+    if edge:
+        rim = mask & ~ndi.binary_erosion(mask, np.ones((3, 3), bool))
+        out[rim, :3] = np.array(J.rgb(colour))
+    return out
+
+
 def prepare(tag, aspect=None):
     """Measure one modality's largest interior region with the SHIPPED functions.
 
@@ -234,7 +255,8 @@ def prepare(tag, aspect=None):
     grey = exposure.rescale_intensity(img.astype(np.float32), in_range=(lo, hi),
                                       out_range=(0.0, 1.0))
     rgb = np.dstack([grey] * 3)
-    rgb[region] = 0.72 * rgb[region] + 0.28 * np.array(J.rgb(J.MASK))
+    _t = tint_over(grey, region, J.MASK)
+    rgb[region] = _t[region, :3]
     #: kept beside the composite so the panel can draw the photograph smoothly and
     #: the region exactly, instead of resampling one rule over both.
 
@@ -260,10 +282,8 @@ def draw_region(ax, P, letter):
     #: reused from the composite.
     ax.imshow(P["grey"], cmap="gray", vmin=0, vmax=1, interpolation="bilinear",
               zorder=1)
-    _rgba = np.zeros(P["region"].shape + (4,), float)
-    _rgba[P["region"], :3] = np.array(J.rgb(J.MASK))
-    _rgba[P["region"], 3] = 0.28
-    ax.imshow(_rgba, interpolation="nearest", zorder=2)
+    ax.imshow(tint_over(P["grey"], P["region"], J.MASK),
+              interpolation="nearest", zorder=2)
     J.micrograph(ax)
     ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes, fill=False,
                            edgecolor=J.INK, linewidth=0.7, zorder=40))
@@ -405,10 +425,16 @@ def main():
             if _kind == "overlay":
                 fax.imshow(BM.display_stretch(full_img) if hasattr(BM, "display_stretch")
                            else full_img, cmap="gray", interpolation="bilinear", zorder=1)
-                _ov = np.zeros(full_mask.shape + (4,), float)
-                _ov[full_mask, :3] = np.array(J.rgb(J.MASK))
-                _ov[full_mask, 3] = 0.55
-                fax.imshow(_ov, interpolation="nearest", zorder=2)
+                _fg = (BM.display_stretch(full_img)
+                       if hasattr(BM, "display_stretch") else full_img)
+                #: NORMALISED BY ITS OWN RANGE, not by 255. This array is whatever
+                #: the loader handed back -- 8-bit, 16-bit or already a float -- and
+                #: the tint needs 0..1 or its gain saturates.
+                _fg = np.asarray(_fg, float)
+                _lo, _hi = float(_fg.min()), float(_fg.max())
+                _fg = (_fg - _lo) / (_hi - _lo) if _hi > _lo else np.zeros_like(_fg)
+                fax.imshow(tint_over(_fg, full_mask, J.MASK),
+                           interpolation="nearest", zorder=2)
             else:
                 #: CRACK = BLACK, the application's own convention and the polarity of
                 #: every mask in the corpus.
@@ -427,7 +453,7 @@ def main():
                      bbox=dict(facecolor="white", edgecolor="none",
                                boxstyle="square,pad=0.18"))
             fax.text(0.5, -0.03,
-                     ("detector overlay, whole field" if _kind == "overlay"
+                     ("detector overlay, full field" if _kind == "overlay"
                       else "exported mask, crack = black"),
                      transform=fax.transAxes, ha="center", va="top",
                      fontsize=J.TICK, color=J.G_DARK)
@@ -441,10 +467,10 @@ def main():
          "medial axis \u2014 network length"),
         (_L2D([], [], color=J.ROI, lw=1.2, linestyle="--", marker="o",
               markerfacecolor="white", markeredgecolor=J.ROI, markersize=3.2),
-         "longest tip-to-tip route"),
+         "longest tip-to-tip geodesic"),
         (_L2D([], [], color=J.ROI, lw=1.2, marker="o", markerfacecolor="none",
               markeredgecolor=J.ROI, markersize=6.0, linestyle="none"),
-         "inscribed circles \u2014 width"),
+         "inscribed circles \u2014 local width"),
     ]
     fig.legend([h for h, _ in _keys], [t for _, t in _keys],
                loc="lower center", bbox_to_anchor=(0.5, 0.004), ncol=3,

@@ -14,6 +14,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt, matplotlib.image as mpimg
 from matplotlib.backends.backend_pdf import PdfPages
+import journal_style as _J              # the same face and fonttype as the plates
+_J.use()
 import build as B                       # runs the whole value resolution
 import make_paper as MP
 

@@ -535,7 +535,9 @@ for arm in ("SEM", "TXM"):
     #: ABOVE THE RULE WHERE THERE IS ROOM, BELOW IT WHERE THERE IS NOT. On the
     #: transmission arm the rule sits at 0.96 and the label above it ran into the
     #: panel heading.
-    ax_b.text(_bx, base + 0.018, "no crack at all", ha="center", va="bottom",
+    #: BESIDE THE RULE, NOT OVER IT. Centred above, the label landed on the whisker
+    #: cap of the very bar the rule marks.
+    ax_b.text(_bx - BX / 2 - 0.10, base, "baseline", ha="right", va="center",
               fontsize=J.TICK, color=J.ROI, zorder=7)
     _bx += 1.0
     bticks.append(dict(arm=arm, centre=0.5 * (start + _bx - 1.0), n=c["n"]))
@@ -625,11 +627,11 @@ ax_r.set_ylabel("mean per-frame F1", fontsize=J.LABEL, labelpad=2.0)
 ax_r.tick_params(labelsize=J.TICK, pad=1.6)
 for _s2 in ax_r.spines.values():
     _s2.set_linewidth(0.6)
-ax_r.text(0.0, 1.015, "(c)  what F1 can reach",
+ax_r.text(0.0, 1.015, "(c)  attainable F1",
           transform=ax_r.transAxes, ha="left", va="bottom", fontsize=J.PANEL,
           fontweight="bold", color=J.INK)
 ax_r.text(0.5, -0.215,
-          "pale bar: an exactly placed 3 px trace",
+          "pale bar: exact 3 px trace",
           transform=ax_r.transAxes, ha="center", va="top", fontsize=J.TICK,
           color=J.G_DARK)
 
@@ -669,7 +671,8 @@ fig.legend([_pair(f) for _, f in METRICS] + [_ACC],
 #: KEEP EVERY LINE UNDER ABOUT 110 CHARACTERS. At 8 pt on a 6.37 in text block that is
 #: the width available, and the label check measures it rather than trusting the eye.
 FOOT = ("Whisker: every unadjudicated marked pixel counted a false positive."
-        "\nHatched bar: whole-frame pixel accuracy.")
+        "\nHatched bar: whole-frame pixel accuracy."
+        "\nRed rule: all-background baseline, the score for predicting no crack.")
 #: WHAT WAS TAKEN OFF, ON THE PLATE. A figure that quietly drops its worst groups is one
 #: a reader cannot calibrate. This line was lost once already, in an edit that removed a
 #: neighbouring note, and the plate went out naming nothing while the caption file still

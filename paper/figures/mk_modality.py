@@ -370,7 +370,7 @@ def how_it_works(ax, x0, colour, kind):
                                      mutation_scale=6, color=colour, lw=0.7,
                                      zorder=7, shrinkA=0, shrinkB=0,
                                      connectionstyle="arc3,rad=0.25"))
-        note = "surface only"
+        note = "surface signal"
     else:
         ax.add_patch(Polygon([(cx - 2.6, sy), (cx + 2.6, sy),
                               (cx + fw / 2.0, GEO_Y0 + 1.4),
@@ -446,7 +446,7 @@ def combined_schematic(ax, data, crops):
     #: the load and the charging are the TRANSMISSION experiment's conditions, so they
     #: are labelled as such rather than left to look like the shared setting.
     ax.text(DB_CX, CANVAS[1] - 2.3,
-            "pulled and H-charged during TXM",
+            "loaded and H-charged in situ",
             fontsize=J.TICK, ha="center", va="bottom", color=J.ACCENT2, zorder=8)
     bars = {}
     #: WHEN each arm looks, beside WHAT it is -- the one correction that matters most

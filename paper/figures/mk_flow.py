@@ -459,9 +459,21 @@ def show(ax, base, *layers):
     for i, (mask, colour) in enumerate(layers):
         if mask is None or not mask.any():
             continue
+        #: THE MICROGRAPH MODULATES THE COLOUR'S BRIGHTNESS, it is not mixed into it.
+        #: An opaque fill hid the texture a reader judges the mask against; an alpha
+        #: blend showed the texture but turned a dark navy over mid-grey into a
+        #: desaturated slate, so the plate went muddy and the key no longer matched
+        #: the panels. Tinting by luminance keeps the hue EXACTLY the key's colour at
+        #: mid-grey and varies only its brightness with the grey underneath, so the
+        #: region stays the saturated colour it is named by and the structure inside
+        #: it still reads. The boundary -- the mask minus its own erosion, which
+        #: dilates nothing -- is drawn at the flat colour so the edge stays crisp.
         rgba = np.zeros(mask.shape + (4,), dtype=float)
-        rgba[mask, :3] = np.array(J.rgb(colour))
+        k = np.clip(1.0 + J.OVERLAY_GAIN * (np.asarray(base)[mask] - 0.5), 0.0, 2.0)
+        rgba[mask, :3] = np.clip(np.array(J.rgb(colour))[None, :] * k[:, None], 0, 1)
         rgba[mask, 3] = 1.0
+        edge = mask & ~ndi.binary_erosion(mask, np.ones((3, 3), bool))
+        rgba[edge, :3] = np.array(J.rgb(colour))
         ax.imshow(rgba, interpolation="nearest", zorder=2 + i)
     return ax
 
@@ -541,10 +553,19 @@ def CONTROL_mask_pixels_unchanged():
         mask[src // 3: src // 3 + 1, src // 4: 3 * src // 4] = True
         mask[rng.random((src, src)) > 0.999] = True
         got = {}
-        for how in ("burnt", "layered"):
+        #: EACH DRAWING IS DIFFERENCED AGAINST ITS OWN UNMARKED GREY. The two routes
+        #: resample the photograph differently on purpose -- that is the change this
+        #: control exists to bound -- so one shared reference would report the
+        #: resampling as a moved mask pixel and the test would never pass.
+        for how in ("plain_nearest", "plain_smooth", "burnt", "layered"):
             fig = _plt.figure(figsize=(out_in, out_in), dpi=600)
             ax = fig.add_axes([0, 0, 1, 1])
-            if how == "burnt":
+            if how == "plain_nearest":
+                ax.imshow(np.dstack([base] * 3), interpolation="nearest")
+            elif how == "plain_smooth":
+                ax.imshow(base, cmap="gray", vmin=0, vmax=1,
+                          interpolation=GREY_INTERP)
+            elif how == "burnt":
                 ax.imshow(tint(base, mask, J.MASK), interpolation="nearest")
             else:
                 show(ax, base, (mask, J.MASK))
@@ -553,18 +574,28 @@ def CONTROL_mask_pixels_unchanged():
             fig.savefig(buf, dpi=600, facecolor="white")
             _plt.close(fig)
             buf.seek(0)
-            px = _mpimg.imread(buf)[:, :, :3]
-            hit = np.all(np.abs(px - np.array(J.rgb(J.MASK))) < 2.0 / 255.0, axis=-1)
-            got[how] = hit
-        a, b = got["burnt"], got["layered"]
-        if a.shape != b.shape or not np.array_equal(a, b):
-            d = int((a != b).sum()) if a.shape == b.shape else -1
+            got[how] = _mpimg.imread(buf)[:, :, :3]
+        #: WHICH PIXELS THE OVERLAY TOUCHES, not which pixels end up a particular
+        #: colour. The old test compared against the mask colour exactly, which only
+        #: works while the fill is opaque; a translucent fill is a blend and matches
+        #: nothing exactly. The invariant it was guarding -- that the mask is neither
+        #: dilated, softened nor spread by being drawn as a layer -- is the FOOTPRINT,
+        #: and the footprint is what is compared now, so the test survives the alpha
+        #: and still fails the moment a mask pixel moves.
+        ref = np.any(np.abs(got["burnt"] - got["plain_nearest"]) > 1.5 / 255.0, axis=-1)
+        lay = np.any(np.abs(got["layered"] - got["plain_smooth"]) > 1.5 / 255.0, axis=-1)
+        if ref.shape != lay.shape or not np.array_equal(ref, lay):
+            d = int((ref != lay).sum()) if ref.shape == lay.shape else -1
             raise SystemExit(
                 f"CONTROL_mask_pixels_unchanged FAILED ({name}): layering the mask over "
                 f"a smoothly resampled grey moved {d} rendered mask pixels. The grey may "
                 f"be resampled; the mask may not.")
+        if not ref.any():
+            raise SystemExit(
+                f"CONTROL_mask_pixels_unchanged is vacuous ({name}): the reference "
+                f"drawing touched no pixel, so comparing footprints proves nothing")
         print(f"  CONTROL mask pixels unchanged, {name}: PASS "
-              f"({int(a.sum()):,} mask px identical)")
+              f"({int(ref.sum()):,} px, same footprint both ways)")
 
 
 def main():
@@ -629,10 +660,10 @@ def main():
                    ("mask", sem_flat, sem["final"])],
         #: TWO OR THREE WORDS EACH, at the author's instruction. These were sentences.
         "ops": ["crop",
-                "flatten, 7 radii",
-                "darkness cut",
-                "clean",
-                ("trained classifier"
+                "background subtraction, 7 radii",
+                "darkness threshold",
+                "morphological cleaning",
+                ("region classifier"
                  if BM.DO.USE_REGION_CLASSIFIER else "area floor")],
         #: WHICH STEP IS THE LEARNED ONE. The author asked whether a reader of this
         #: plate can tell a model is employed at all. The words were there -- "keep
@@ -658,10 +689,10 @@ def main():
                    ("mask", txm_base, txm["cleaned"]),
                    ("mask", txm_base, txm["final"])],
         "ops": ["crop",
-                "17 ch + SAM, mean of 2",
+                "17 channels + SAM, 2-member mean",
                 f"threshold {txm['threshold']:.2f}",
-                "clean",
-                "narrow to width"],
+                "morphological cleaning",
+                "width-constrained narrowing"],
         "insets": {3: (txm["over"], txm["cleaned"], "thresholded", "cleaned"),
                    4: (txm["cleaned"], txm["final"], "cleaned", "detected")},
         "painted": txm["paint_crack"],
@@ -691,8 +722,8 @@ def main():
     #: same step -- "background removed" against "crack probability", "proposed"
     #: against "thresholded" -- which made two chains look unrelated. The row says
     #: what the stage IS in both; the line over each panel says what that arm did.
-    STAGE = ["full field", "detail", "what the\ncut reads", "first pass",
-             "cleaned", "detected"]
+    STAGE = ["full field", "detail", "threshold\ninput", "candidate\nmask",
+             "cleaned mask", "final mask"]
 
     fig = plt.figure(figsize=(W, Htot))
     guard = []
@@ -872,10 +903,10 @@ def main():
 
     # ---- the key, so the plate reads with no caption ---------------------------------
     ky = TOP + HEAD + 6 * ROWH + 0.06
-    cells = [("swatch", J.MASK, "crack found at this stage"),
-             ("swatch", J.ACCENT2, "pixels this step removes"),
-             ("box", J.ROI, "window shown magnified"),
-             ("ramp", None, "crack probability, 0 to 1")]
+    cells = [("swatch", J.MASK, "detected crack"),
+             ("swatch", J.ACCENT2, "removed by this step"),
+             ("box", J.ROI, f"magnified window (\u00d7{INSET_MAG:g})"),
+             ("ramp", None, "crack probability")]
     for i, (kind, colour, label) in enumerate(cells):
         cx = MX + i * (AVAILW / len(cells))
         ax = ax_at(cx, ky, 0.095, 0.085)

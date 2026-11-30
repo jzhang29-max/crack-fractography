@@ -1073,7 +1073,7 @@ def main():
         if sub:
             say(hx, 0.5, 0.52, sub, colour=J.G_DARK, ha="center")
         #: which half is which, said once per pair rather than inside eight panels.
-        for half, what in enumerate(("the micrograph", "detector vs operator")):
+        for half, what in enumerate(("micrograph", "detector vs. reference")):
             hw = ax_at(col_x(c, half), Mg, PAN, HDR)
             hw.set_axis_off()
             say(hw, 0.5, 0.14, what, colour=J.G_MID, ha="center")
@@ -1105,9 +1105,22 @@ def main():
                                                    (p["m_over"], OVER))):
                         if not _m.any():
                             continue
+                        #: LUMINANCE-TINTED, the same treatment the flow chart's
+                        #: masks get. Opaque, the three verdicts covered the
+                        #: micrograph completely and a reader could not see what the
+                        #: detector was reacting to, which is the question this
+                        #: plate was built to answer; alpha-blended, they went
+                        #: muddy. The grey under each verdict modulates the
+                        #: brightness of its colour and nothing else, so the hue
+                        #: stays the one the key names and the texture still reads.
                         _rgba = np.zeros(_m.shape + (4,), float)
-                        _rgba[_m, :3] = np.array(J.rgb(_c))
+                        _k = np.clip(1.0 + J.OVERLAY_GAIN * (p["grey"][_m] - 0.5),
+                                     0.0, 2.0)
+                        _rgba[_m, :3] = np.clip(
+                            np.array(J.rgb(_c))[None, :] * _k[:, None], 0, 1)
                         _rgba[_m, 3] = 1.0
+                        _edge = _m & ~ndi.binary_erosion(_m, np.ones((3, 3), bool))
+                        _rgba[_edge, :3] = np.array(J.rgb(_c))
                         ax.imshow(_rgba, interpolation="nearest", zorder=2 + _z)
                 J.micrograph(ax)
                 ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes,
@@ -1128,7 +1141,7 @@ def main():
             p = next(q for q in panels if q["coll"] == coll and q["kind"] == kind)
             pct = p["over_pct"] if kind == "over-counted" else p["under_pct"]
             say(cx, c * step, 0.56,
-                p["kind_impossible"] or f"{pct:.2f}% of this window is {kind}",
+                p["kind_impossible"] or f"{kind}: {pct:.2f}% of this window",
                 colour=J.G_DARK)
         #: THE ROW'S SPECIMEN AND DETECTOR COME OFF THE PLATE at the author's
         #: instruction. The rotated SEM / TXM label at the left already says which
@@ -1172,7 +1185,7 @@ def main():
     bax.set_ylim(0, 100)
     bax.set_yticks([0, 25, 50, 75, 100])
     bax.set_yticklabels(["0", "25", "50", "75", "100"], fontsize=J.TICK)
-    bax.set_ylabel("% of refereed px", fontsize=J.TICK, labelpad=3.0)
+    bax.set_ylabel("% of refereed pixels", fontsize=J.TICK, labelpad=3.0)
     #: HIDING A SPINE DOES NOT HIDE ITS TICKS. The top and right spines were off
     #: and their tick marks went on printing, as a row of dashes floating above
     #: the bars and another down the right-hand edge of the panel.
@@ -1182,13 +1195,13 @@ def main():
         bax.spines[_sp].set_visible(False)
     for _sp in bax.spines.values():
         _sp.set_linewidth(0.6)
-    bax.text(0.0, 1.02, "(i)  the whole frame, counted", transform=bax.transAxes,
+    bax.text(0.0, 1.02, "(i)  whole frame", transform=bax.transAxes,
              ha="left", va="bottom", fontsize=J.BODY, fontweight="bold", color=J.INK)
 
     lg = ax_at(Mg, Htot - Mg - LEG, W - 2 * Mg, LEG)
     lg.set_axis_off()
-    items = ((AGREE, "marked, operator agrees"), (OVER, "marked, operator says not crack"),
-             (UNDER, "operator's crack, not marked"))
+    items = ((AGREE, "true positive"), (OVER, "false positive"),
+             (UNDER, "false negative"))
     xx = 0.015
     for colour, text in items:
         lg.add_patch(Rectangle((xx, 0.60), 0.016, 0.24, transform=lg.transAxes,

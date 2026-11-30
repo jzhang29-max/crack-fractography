@@ -111,15 +111,35 @@ SERIES = [ACCENT, ACCENT2, G_DARK, G_MID, G_LIGHT]
 
 #: OVERLAY COLOURS, measured against THIS corpus rather than against white. The field
 #: Figures 1 and 2 are drawn from has grey percentiles 1/5/25/50/75/95/99 =
-#: 85/144/154/159/164/177/247 -- a tight, light-grey distribution -- and worst-case CVD
-#: separation from those greys is what decides whether a mask can be seen on it:
-#:   #1F4E9C blue 21.7  <- best, and the largest luminance gap (0.265) for print
-#:   #D95F02 orange 13.4    #D7301F red 13.3    #00D52B green 13.3
-#:   #1B9E77 Dark2 teal 3.7 FAIL -- it disappears into the matrix
-#:   #9DB9DE pale blue  5.9 FAIL -- so a "soft" mask tint is not available here, and a
-#:                                  centreline must be drawn on the full-strength mask
-#: The mask therefore stays blue. That was already its colour; this is why it keeps it
-#: instead of becoming the teal the chart palette might have suggested.
+#: 85/144/154/159/164/177/247, and worst-case CVD separation from those greys is what
+#: decides whether a mask can be seen on it. `cvd_separation` below is that
+#: measurement, restored: it was run once, its results were written into this comment
+#: and the code was not kept, so for a year nothing could check them or measure a new
+#: colour.
+#:
+#: AND THE RESTORED MEASUREMENT CORRECTS THE TABLE IT REPRODUCES. The recorded numbers
+#: come back exactly -- but only when the 1st-percentile grey, 85, is left out of the
+#: set, which the comment quoting "1/5/25/..." did not say. Against the whole
+#: distribution the dark colours lose most of their margin, because a dark overlay on
+#: a dark grey is the case that was skipped, and dark greys are where cracks are:
+#:        colour            on 144-247 (as recorded)     on 85-247 (the real field)
+#:   #1F4E9C blue                 21.7  <- "best"               7.8  <- worst
+#:   #D95F02 orange               13.4                         13.4
+#:   #D7301F red                  13.3                          8.5
+#:   #00D52B green                13.3                         13.3
+#:   #1B9E77 Dark2 teal            3.7  FAIL                    3.7  FAIL
+#:   #9DB9DE pale blue             5.9  FAIL                    5.9  FAIL
+#: So "blue is the most visible overlay here" was an artefact of the dropped
+#: percentile. Blue is kept anyway, for the reason below it never needed that claim
+#: for: it is the arm colour, and a mask is now drawn as a translucent fill inside a
+#: full-strength OUTLINE, so the boundary -- not the fill's separation from matrix
+#: grey -- is what a reader reads it by. See OVERLAY_ALPHA.
+#:
+#: THE THREE-WAY OVERLAY was checked as a set, which it never had been: red against
+#: green is the classic confusion and it is 17.0 at worst (deuteranopia), blue/red
+#: 21.0, blue/green 32.5 -- all clear. Every "muted" green that would look calmer is
+#: measurably worse here: #009E73 scores 4.2 on these greys, #1B9E77 3.7, #4DAF4A 9.3,
+#: against #00D52B's 13.3, and the first two also bring red/green down to about 10.
 MASK = ACCENT               # a binary stage output drawn over a greyscale micrograph
 SKELETON = "#F0A202"        # a centreline drawn ON TOP of the mask: vs MASK 38.2
 PAINT_CRACK = "#00D52B"     # the human's "this is crack": vs MASK 32.5
@@ -129,6 +149,96 @@ PAINT_NOTCRACK = "#D7301F"  # the human's "this is not crack": vs PAINT_CRACK 17
 #: the mask itself. A red mask would collide with what a reader of these journals
 #: expects, and red is reserved here for the same job.
 ROI = "#D7301F"
+
+
+#: HOW A MASK IS DRAWN OVER A MICROGRAPH, in two wrong ways before this one.
+#: OPAQUE hid the thing the reader is asked to judge the mask against -- the crack
+#: was a solid slab and its boundary could not be compared with the contrast under
+#: it. ALPHA-BLENDED showed that contrast and cost the colour: a dark navy mixed
+#: 55/45 with mid-grey is a desaturated slate, the plate read as muddy, and the key's
+#: swatch no longer matched the panels it was a key to.
+#: TINTING keeps both. The grey modulates the BRIGHTNESS of the key's colour and is
+#: not mixed into its hue, so an overlaid pixel is exactly the key's colour where the
+#: grey is mid-scale and runs darker or lighter either side of that. Measured as "can
+#: a reader tell an overlaid pixel from the same pixel un-overlaid", worst case over
+#: the corpus greys and all three CVDs: 7.8 opaque, 7.0 alpha-blended, 8.4 tinted.
+#: The tint is the most visible of the three as well as the only one that keeps
+#: both the texture and the hue, because at the dark end -- the case that binds,
+#: and the case a dark mask on a dark grey always loses -- it runs darker than
+#: the flat colour instead of toward the grey.
+#: HOW FAR THE MICROGRAPH UNDER A MASK MAY SWING ITS BRIGHTNESS. The mask keeps
+#: the key's exact colour where the grey under it is mid-scale, and runs darker
+#: or lighter with the grey either side of that. 0.9 is enough for the grain
+#: structure inside a detected region to read without the region stopping
+#: looking like one flat colour.
+OVERLAY_GAIN = 0.9
+OVERLAY_EDGE_LW = 0.8
+
+
+#: The matrix greys every overlay here is measured against: the 1/5/25/50/75/95/99
+#: percentiles of the field the micrograph plates are drawn from. ALL of them.
+CORPUS_GREYS = (85, 144, 154, 159, 164, 177, 247)
+
+_CVD = {
+    "protan": ((0.152286, 1.052583, -0.204868), (0.114503, 0.786281, 0.099216),
+               (-0.003882, -0.048116, 1.051998)),
+    "deutan": ((0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413),
+               (-0.011820, 0.042940, 0.968881)),
+    "tritan": ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602),
+               (0.004733, 0.691367, 0.303900)),
+}
+
+
+def _oklab(srgb, kind=None):
+    import numpy as _np
+    c = _np.asarray(srgb, float)
+    lin = _np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    if kind:
+        lin = _np.clip(lin @ _np.array(_CVD[kind]).T, 0.0, 1.0)
+    r, g, b = lin[..., 0], lin[..., 1], lin[..., 2]
+    l = _np.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = _np.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s_ = _np.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return _np.stack([0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s_,
+                      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s_,
+                      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s_], -1)
+
+
+def _dE(a_rgb, b_rgb, kind):
+    import numpy as _np
+    return 100.0 * float(_np.linalg.norm(_oklab(a_rgb, kind) - _oklab(b_rgb, kind)))
+
+
+def cvd_separation(hexstr, greys=CORPUS_GREYS):
+    """Smallest OKLab dE x100 from this colour to any matrix grey.
+
+    Worst case over normal vision and Machado 2009 severity-1.0 protanopia,
+    deuteranopia and tritanopia. Calibration from the colours already judged:
+    3.7 is a colour that disappears into the matrix, 13.4 is one that does not.
+    """
+    import numpy as _np
+    c = rgb(hexstr)
+    return min(_dE(c, _np.array([g / 255.0] * 3), k)
+               for g in greys for k in (None, "protan", "deutan", "tritan"))
+
+
+def overlay_visibility(hexstr, gain=None, greys=CORPUS_GREYS):
+    """Can a reader tell a pixel under this overlay from the same pixel without it?
+
+    The question a tinted mask poses, which is not the one `cvd_separation` asks.
+    A mask here is not mixed with the grey under it: the grey only modulates the
+    colour's brightness, so the overlaid pixel is the key's colour scaled by
+    1 + OVERLAY_GAIN * (grey - 0.5). Same units and the same worst case.
+    """
+    import numpy as _np
+    c, g = _np.array(rgb(hexstr)), OVERLAY_GAIN if gain is None else gain
+    out = []
+    for grey in greys:
+        base = _np.array([grey / 255.0] * 3)
+        tinted = _np.clip(c * (1.0 + g * (grey / 255.0 - 0.5)), 0.0, 1.0)
+        out += [_dE(tinted, base, k)
+                for k in (None, "protan", "deutan", "tritan")]
+    return min(out)
 
 
 def rgb(hexstr):

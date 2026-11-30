@@ -201,9 +201,9 @@ OUT = _paths.FIG_DIR
 #: WHAT THE DASHED SERIES IS, per plate. Each entry names only the panels that plate
 #: draws.
 _DASHED_KEY = {
-    "SEM": "DASHED second series: (a) precision, (c) candidate floor, "
-           "(d) 4-connectivity, (f) one radius.",
-    "TXM": "DASHED second series: (j) false-positive rate.",
+    "SEM": "Dashed: second series \u2014 (a) precision, (c) candidate floor, "
+           "(d) 4-connectivity, (f) single radius.",
+    "TXM": "Dashed: second series \u2014 (j) false-positive rate.",
 }
 
 NAME = "F6 - how the parameters were determined"
@@ -1649,13 +1649,13 @@ def draw(tiles, frames, madk, dead, txm, units, scores, stats, const, sem, arm):
         y += ARMH
         panels(y, sem_p)
         y += sem_rows * PANELROW
-        y = table_block(y, SEM_ROWS, "SEM arm: every constant") + 0.22
+        y = table_block(y, SEM_ROWS, "SEM arm: parameter values") + 0.22
     else:
         T(MX, y, "TXM arm", T_NAME, weight="bold", color=J.ACCENT2)
         y += ARMH
         panels(y, txm_p)
         y += txm_rows * PANELROW
-        y = table_block(y, TXM_ROWS, "TXM arm: every constant")
+        y = table_block(y, TXM_ROWS, "TXM arm: parameter values")
 
     if arm == "TXM":
         # ---- the cross-arm comparison -------------------------------------------------
@@ -1695,10 +1695,10 @@ def draw(tiles, frames, madk, dead, txm, units, scores, stats, const, sem, arm):
             _n = _CON[_arm]["n_frames"]
             _below = _CON[_arm]["frames_median_critical_k_below_k"]
             _prop = 100 * _CON[_arm]["median_crack_px_proposed_frac"]
-            _say.append(f"{_arm}: {_below}/{_n} frames below shipped k; "
-                        f"median frame proposes {_prop:.0f}% of painted crack")
+            _say.append(f"{_arm}: {_below}/{_n} frames below the value in use; "
+                        f"median frame proposes {_prop:.0f}% of labelled crack")
         cax.axvline(K, color=J.INK, lw=1.0, dashes=(3.0, 1.8), zorder=6)
-        cax.text(K, 1.62, f"shipped k = {K:g}", fontsize=T_TICK, ha="center", va="bottom",
+        cax.text(K, 1.62, f"k = {K:g} in use", fontsize=T_TICK, ha="center", va="bottom",
                  color=J.INK)
         cax.set_xlim(0, 10.4)
         cax.set_ylim(-0.6, 1.6)
@@ -1706,7 +1706,7 @@ def draw(tiles, frames, madk, dead, txm, units, scores, stats, const, sem, arm):
         cax.set_yticklabels(["SEM", "TXM"], fontsize=T_TICK)
         cax.set_xticks([0, 2, 4, 6, 8, 10])
         cax.set_xticklabels(["0", "2", "4", "6", "8", "10"], fontsize=T_TICK)
-        cax.set_xlabel("critical MAD multiplier $k$ this frame needs", fontsize=T_TICK,
+        cax.set_xlabel("critical MAD multiplier $k$ per frame", fontsize=T_TICK,
                        labelpad=1.6)
         cax.tick_params(which="both", length=2.0, width=0.5, pad=1.6, top=False,
                         right=False, direction="out")
@@ -1726,9 +1726,9 @@ def draw(tiles, frames, madk, dead, txm, units, scores, stats, const, sem, arm):
     # reader three letters to decode four -- the column said M on three rows and nothing
     # on the plate said what M was. A key that is typed cannot be kept in step with a
     # column that is computed, so it is no longer typed.
-    KEY_PHRASE = {SWEEP: "swept here", TEST: "settled by a test",
-                  MEASURED: "in the source, not drawn",
-                  FIXED: "by construction, nothing measured"}
+    KEY_PHRASE = {SWEEP: "swept here", TEST: "fixed by test",
+                  MEASURED: "measured, not plotted",
+                  FIXED: "fixed by construction, unmeasured"}
     #: SEM_ROWS + TXM_ROWS rather than ROWS: ROWS is assembled further down,
     #: after the tables are drawn, and the footnote is drawn before it.
     _used = {r[2] for r in SEM_ROWS + TXM_ROWS}
@@ -1744,11 +1744,11 @@ def draw(tiles, frames, madk, dead, txm, units, scores, stats, const, sem, arm):
     #: series are told apart by line style, and the style has to be named.
     T(MX, y + 0.03,
       f"ref.   {_key}.\n"
-      "FILLED SQUARE the shipped value.   (letter) the panel above.   "
+      "Filled square: value in use.   (letter): panel above.   "
       #: WHAT THE COLOUR MEANS, on this plate. Not "throughout this paper":
       #: Figure 1 colours the pipeline STAGE and Figure 4 the operator
       #: VERDICT, and neither is an arm colour.
-      "COLOUR blue SEM, orange TXM.\n"
+      "Blue: SEM, orange: TXM.\n"
       + _DASHED_KEY[arm],
       T_TICK, color=J.G_DARK)
 

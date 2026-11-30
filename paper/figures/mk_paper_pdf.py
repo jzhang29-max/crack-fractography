@@ -28,6 +28,15 @@ from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
 from PIL import Image                                # noqa: E402
 
 import _paths                                        # noqa: E402
+import journal_style as J                            # noqa: E402
+
+#: THE PACK IS TYPESET IN THE SAME FACE AS THE PLATES IT WRAPS. It never applied
+#: the house style, so every heading, title and bullet on every page came out in
+#: matplotlib's default DejaVu Sans beside artwork set in Arial -- and, worse,
+#: the pack was written with Type 3 fonts, which journal_style sets fonttype 42
+#: to avoid because Elsevier rejects Type 3 outright. The plates honoured that
+#: setting and the document assembled from them did not.
+J.use()
 
 OUT = _paths.FIG_DIR
 PLAIN = os.path.join(OUT, "crack figures.pdf")
